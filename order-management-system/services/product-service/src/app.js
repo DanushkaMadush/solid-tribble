@@ -2,6 +2,8 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+const productRoutes = require("./routers/productRoutes");
+
 const app = express();
 
 app.use(cors());
@@ -15,6 +17,8 @@ app.get("/health", (req, res) => {
         status: "healthy"
     });
 });
+
+app.use("/products", productRoutes);
 
 app.listen(PORT, () => {
     console.log(`Product Service running on port ${PORT}`);
