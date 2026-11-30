@@ -18,7 +18,7 @@ app.get("/health", (req, res) => {
     });
 });
 
-app.use("/products", productRoutes);
+app.use("/api/products", productRoutes);
 
 app.listen(PORT, () => {
     console.log(`Product Service running on port ${PORT}`);
