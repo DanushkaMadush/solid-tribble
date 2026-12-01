@@ -1,5 +1,6 @@
 const orders = require("../data/orderStore");
 const productClient = require("../integrations/productClient");
+const notificationClient = require("../integrations/notificationClient");
 
 const createOrder = async (orderData) => {
   const { items } = orderData;
@@ -76,6 +77,14 @@ const createOrder = async (orderData) => {
   };
 
   orders.push(newOrder);
+
+  // Send notification after successfully creating the order
+  try {
+    await notificationClient.sendOrderCreatedNotification(newOrder);
+  } catch (error) {
+    // Do not fail the order creation if notification fails.
+    console.error(error.message);
+  }
 
   return newOrder;
 };

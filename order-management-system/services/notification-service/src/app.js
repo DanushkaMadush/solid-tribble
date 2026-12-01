@@ -2,20 +2,24 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+const notificationRoutes = require("./routes/notificationRoutes");
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-const PORT = process.env.PORT || 3003;
-
 app.get("/health", (req, res) => {
     res.status(200).json({
-        service: "product-service",
+        service: "notification-service",
         status: "healthy"
     });
 });
 
+app.use("/api/notifications", notificationRoutes);
+
+const PORT = process.env.PORT || 3003;
+
 app.listen(PORT, () => {
-    console.log(`Product Service running on port ${PORT}`);
+    console.log(`Notification Service running on port ${PORT}`);
 });
