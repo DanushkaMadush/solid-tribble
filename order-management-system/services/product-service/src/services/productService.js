@@ -1,113 +1,130 @@
-const products = require("../data/productStore");
+const productRepository = require("../repositories/productRepository");
 
-const getAllProducts = () => {
-  return products;
+const getAllProducts = async () => {
+
+    return await productRepository.getAll();
 };
 
-const getProductById = (id) => {
-  return products.find((p) => p.id === Number(id));
-};
+const getProductById = async (id) => {
 
-const createProduct = (productData) => {
-  const { name, description, price, stock } = productData;
-
-  if (!name || !name.trim()) {
-    throw new Error("Product name is required");
-  }
-
-  if (
-    price === undefined ||
-    !Number.isFinite(Number(price)) ||
-    Number(price) <= 0
-  ) {
-    throw new Error("Price must be greater than zero");
-  }
-
-  if (
-    stock === undefined ||
-    !Number.isInteger(Number(stock)) ||
-    Number(stock) < 0
-  ) {
-    throw new Error("Stock must be a non-negative integer");
-  }
-
-  const newProduct = {
-    id: products.length > 0 ? Math.max(...products.map((p) => p.id)) + 1 : 1,
-    name: name.trim(),
-    description: description || "",
-    price: Number(price),
-    stock: Number(stock),
-  };
-
-  products.push(newProduct);
-
-  return newProduct;
-};
-
-const updateProduct = (id, productData) => {
-  const product = getProductById(id);
-
-  if (!product) {
-    return null;
-  }
-
-  if (productData.name !== undefined) {
-    if (typeof productData.name !== "string" || !productData.name.trim()) {
-      throw new Error("Product name cannot be empty");
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return null;
     }
-  }
 
-  if (productData.price !== undefined) {
+    return await productRepository.getById(id);
+};
+
+const createProduct = async (productData) => {
+
+    const { name, description, price, stock } = productData;
+
+    if (!name || typeof name !== "string" || !name.trim()) {
+        throw new Error("Product name is required");
+    }
+
     if (
-      !Number.isFinite(Number(productData.price)) ||
-      Number(productData.price) <= 0
+        price === undefined ||
+        !Number.isFinite(Number(price)) ||
+        Number(price) <= 0
     ) {
-      throw new Error("Price must be greater than zero");
+        throw new Error("Price must be greater than zero");
     }
-  }
 
-  if (productData.stock !== undefined) {
     if (
-      !Number.isInteger(Number(productData.stock)) ||
-      Number(productData.stock) < 0
+        stock === undefined ||
+        !Number.isInteger(Number(stock)) ||
+        Number(stock) < 0
     ) {
-      throw new Error("Stock must be a non-negative integer");
+        throw new Error("Stock must be a non-negative integer");
     }
-  }
 
-  Object.assign(product, {
-    ...productData,
-    name:
-      productData.name !== undefined ? productData.name.trim() : product.name,
-    price:
-      productData.price !== undefined
-        ? Number(productData.price)
-        : product.price,
-    stock:
-      productData.stock !== undefined
-        ? Number(productData.stock)
-        : product.stock,
-  });
-
-  return product;
+    return await productRepository.create({
+        name: name.trim(),
+        description: description || "",
+        price: Number(price),
+        stock: Number(stock)
+    });
 };
 
-const deleteProduct = (id) => {
-  const index = products.findIndex((p) => p.id === Number(id));
+const updateProduct = async (id, productData) => {
 
-  if (index === -1) {
-    return false;
-  }
+    const product = await getProductById(id);
 
-  products.splice(index, 1);
+    if (!product) {
+        return null;
+    }
 
-  return true;
+    if (productData.name !== undefined) {
+        if (
+            typeof productData.name !== "string" ||
+            !productData.name.trim()
+        ) {
+            throw new Error("Product name cannot be empty");
+        }
+    }
+
+    if (productData.price !== undefined) {
+        if (
+            !Number.isFinite(Number(productData.price)) ||
+            Number(productData.price) <= 0
+        ) {
+            throw new Error("Price must be greater than zero");
+        }
+    }
+
+    if (productData.stock !== undefined) {
+        if (
+            !Number.isInteger(Number(productData.stock)) ||
+            Number(productData.stock) < 0
+        ) {
+            throw new Error("Stock must be a non-negative integer");
+        }
+    }
+
+    const allowedFields = ["name", "description", "price", "stock"];
+
+    const updates = {};
+
+    for (const field of allowedFields) {
+        if (Object.hasOwn(productData, field)) {
+            updates[field] = productData[field];
+        }
+    }
+
+    if (updates.name !== undefined) {
+        updates.name = updates.name.trim();
+    }
+
+    if (updates.price !== undefined) {
+        updates.price = Number(updates.price);
+    }
+
+    if (updates.stock !== undefined) {
+        updates.stock = Number(updates.stock);
+    }
+
+    if (updates.description !== undefined &&
+        updates.description !== null &&
+        typeof updates.description !== "string") {
+        throw new Error("Description must be a string or null");
+    }
+
+    return await productRepository.update(id, updates);
+};
+
+const deleteProduct = async (id) => {
+
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return false;
+    }
+
+    return await productRepository.remove(id);
 };
 
 module.exports = {
-  getAllProducts,
-  getProductById,
-  createProduct,
-  updateProduct,
-  deleteProduct,
+    getAllProducts,
+    getProductById,
+    createProduct,
+    updateProduct,
+    deleteProduct
 };

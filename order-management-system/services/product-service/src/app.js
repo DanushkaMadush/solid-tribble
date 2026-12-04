@@ -3,13 +3,12 @@ const cors = require("cors");
 require("dotenv").config();
 
 const productRoutes = require("./routers/productRoutes");
+const pool = require("./config/database");
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-
-const PORT = process.env.PORT || 3001;
 
 app.get("/health", (req, res) => {
     res.status(200).json({
@@ -20,6 +19,22 @@ app.get("/health", (req, res) => {
 
 app.use("/api/products", productRoutes);
 
-app.listen(PORT, () => {
-    console.log(`Product Service running on port ${PORT}`);
-});
+const PORT = process.env.PORT || 3001;
+
+const startServer = async () => {
+    try {
+        await pool.query("SELECT 1");
+
+        console.log("PostgreSQL connected successfully");
+
+        app.listen(PORT, () => {
+            console.log(`Product Service running on port ${PORT}`);
+        });
+
+    } catch (error) {
+        console.error("Unable to connect to PostgreSQL:", error.message);
+        process.exit(1);
+    }
+};
+
+startServer();
