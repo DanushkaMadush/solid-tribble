@@ -1,52 +1,55 @@
-const notifications = require("../data/notificationStore");
+const notificationRepository = require("../repositories/notificationRepository");
 
-const createNotification = (notificationData) => {
+const ALLOWED_TYPES = [
+    "ORDER_CREATED",
+    "ORDER_STATUS_UPDATED"
+];
 
-    const { orderId, message, type } = notificationData;
+const createNotification = async (notificationData) => {
+    const { orderId, type, message } = notificationData;
 
-    if (!orderId) {
-        throw new Error("Order ID is required");
+    if (!Number.isInteger(Number(orderId)) || Number(orderId) <= 0) {
+        const error = new Error("A valid orderId is required.");
+        error.statusCode = 400;
+        throw error;
     }
 
-    if (!message || !message.trim()) {
-        throw new Error("Notification message is required");
+    if (!ALLOWED_TYPES.includes(type)) {
+        const error = new Error("Invalid notification type.");
+        error.statusCode = 400;
+        throw error;
     }
 
-    const allowedTypes = [
-        "ORDER_CREATED",
-        "ORDER_STATUS_UPDATED"
-    ];
-
-    if (!allowedTypes.includes(type)) {
-        throw new Error("Invalid notification type");
+    if (typeof message !== "string" || !message.trim()) {
+        const error = new Error("Notification message is required.");
+        error.statusCode = 400;
+        throw error;
     }
 
-    const notification = {
-        id: notifications.length > 0
-            ? Math.max(...notifications.map(n => n.id)) + 1
-            : 1,
-
-        orderId,
-        message: message.trim(),
+    const notification = await notificationRepository.createNotification({
+        orderId: Number(orderId),
         type,
-        status: "PROCESSED",
-        createdAt: new Date().toISOString()
-    };
-
-    notifications.push(notification);
+        message: message.trim()
+    });
 
     console.log("Notification processed:", notification);
 
     return notification;
 };
 
-const getAllNotifications = () => {
-    return notifications;
+const getAllNotifications = async () => {
+    return await notificationRepository.getAllNotifications();
 };
 
-const getNotificationsByOrderId = (orderId) => {
-    return notifications.filter(
-        n => n.orderId === Number(orderId)
+const getNotificationsByOrderId = async (orderId) => {
+    if (!Number.isInteger(Number(orderId)) || Number(orderId) <= 0) {
+        const error = new Error("A valid orderId is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    return await notificationRepository.getNotificationsByOrderId(
+        Number(orderId)
     );
 };
 
