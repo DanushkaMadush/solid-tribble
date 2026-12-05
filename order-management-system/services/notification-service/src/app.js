@@ -1,4 +1,5 @@
 const express = require("express");
+const cors = require("cors");
 require("dotenv").config();
 
 const pool = require("./config/database");
@@ -6,6 +7,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 
 const app = express();
 
+app.use(cors());
 app.use(express.json());
 
 app.get("/health", (req, res) => {
