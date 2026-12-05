@@ -1,130 +1,164 @@
-const orders = require("../data/orderStore");
+const orderRepository = require("../repositories/orderRepository");
+
 const productClient = require("../integrations/productClient");
+
 const notificationClient = require("../integrations/notificationClient");
 
+// Create order
 const createOrder = async (orderData) => {
-  const { items } = orderData;
 
-  // Validate request
-  if (!Array.isArray(items) || items.length === 0) {
-    throw new Error("At least one order item is required");
-  }
+    const { items } = orderData;
 
-  // Validate item quantities and product IDs
-  for (const item of items) {
-    if (
-      !Number.isInteger(Number(item.productId)) ||
-      Number(item.productId) <= 0
-    ) {
-      throw new Error("Invalid product ID");
+    if (!Array.isArray(items) || items.length === 0) {
+        const error = new Error("At least one order item is required");
+        error.statusCode = 400;
+        throw error;
     }
 
-    if (
-      !Number.isInteger(Number(item.quantity)) ||
-      Number(item.quantity) <= 0
-    ) {
-      throw new Error("Quantity must be greater than zero");
-    }
-  }
+    // Validate IDs and quantities
+    for (const item of items) {
 
-  // Prevent duplicate product IDs in one order
-  const productIds = items.map((item) => Number(item.productId));
+        if (
+            !Number.isInteger(Number(item.productId)) ||
+            Number(item.productId) <= 0
+        ) {
+            const error = new Error("Invalid product ID");
+            error.statusCode = 400;
+            throw error;
+        }
 
-  if (new Set(productIds).size !== productIds.length) {
-    throw new Error("Duplicate products are not allowed");
-  }
-
-  // Retrieve and validate product information
-  const orderItems = [];
-
-  for (const item of items) {
-    const product = await productClient.getProductById(item.productId);
-
-    if (!product) {
-      throw new Error(`Product ${item.productId} not found`);
+        if (
+            !Number.isInteger(Number(item.quantity)) ||
+            Number(item.quantity) <= 0
+        ) {
+            const error = new Error("Quantity must be greater than zero");
+            error.statusCode = 400;
+            throw error;
+        }
     }
 
-    if (product.stock < Number(item.quantity)) {
-      throw new Error(`Insufficient stock for ${product.name}`);
+    // Prevent duplicate products
+    const productIds = items.map(item => Number(item.productId));
+
+    if (new Set(productIds).size !== productIds.length) {
+        const error = new Error("Duplicate products are not allowed");
+        error.statusCode = 400;
+        throw error;
     }
 
-    orderItems.push({
-      productId: product.id,
-      productName: product.name,
-      quantity: Number(item.quantity),
-      unitPrice: product.price,
-      subtotal: product.price * Number(item.quantity),
+    const orderItems = [];
+
+    let totalCents = 0;
+
+    // Retrieve product details
+    for (const item of items) {
+
+        let product;
+
+        try {
+            product = await productClient.getProductById(
+                Number(item.productId)
+            );
+        } catch (error) {
+            const serviceError = new Error(
+                "Unable to communicate with Product Service"
+            );
+            serviceError.statusCode = 503;
+            throw serviceError;
+        }
+
+        if (!product) {
+            const error = new Error(
+                `Product ${item.productId} not found`
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (product.stock < Number(item.quantity)) {
+            const error = new Error(
+                `Insufficient stock for ${product.name}`
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        // Calculate money using integer cents
+        const unitPriceCents = Math.round(product.price * 100);
+
+        const subtotalCents =
+            unitPriceCents * Number(item.quantity);
+
+        totalCents += subtotalCents;
+
+        orderItems.push({
+            productId: product.id,
+            productName: product.name,
+            quantity: Number(item.quantity),
+            unitPrice: (unitPriceCents / 100).toFixed(2),
+            subtotal: (subtotalCents / 100).toFixed(2)
+        });
+    }
+
+    // Persist order and items in a single transaction
+    const newOrder = await orderRepository.createOrder({
+        totalAmount: (totalCents / 100).toFixed(2),
+        items: orderItems
     });
-  }
 
-  // Calculate order total
-  const totalAmount = orderItems.reduce(
-    (total, item) => total + item.subtotal,
-    0,
-  );
+    // Send notification only after the database transaction commits
+    try {
+        await notificationClient.sendOrderCreatedNotification(newOrder);
+    } catch (error) {
+        console.error("Notification delivery failed:", error.message);
+    }
 
-  // Create order
-  const newOrder = {
-    id: orders.length > 0 ? Math.max(...orders.map((o) => o.id)) + 1 : 1,
-
-    items: orderItems,
-
-    totalAmount,
-
-    status: "PENDING",
-
-    createdAt: new Date().toISOString(),
-  };
-
-  orders.push(newOrder);
-
-  // Send notification after successfully creating the order
-  try {
-    await notificationClient.sendOrderCreatedNotification(newOrder);
-  } catch (error) {
-    // Do not fail the order creation if notification fails.
-    console.error(error.message);
-  }
-
-  return newOrder;
+    return newOrder;
 };
 
-const getAllOrders = () => {
-  return orders;
+// Get all orders
+const getAllOrders = async () => {
+    return await orderRepository.getAllOrders();
 };
 
-const getOrderById = (id) => {
-  return orders.find((o) => o.id === Number(id));
+// Get order by ID
+const getOrderById = async (id) => {
+
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return null;
+    }
+
+    return await orderRepository.getOrderById(id);
 };
 
-const updateOrderStatus = (id, status) => {
-  const order = getOrderById(id);
+// Update order status
+const updateOrderStatus = async (id, status) => {
 
-  if (!order) {
-    return null;
-  }
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return null;
+    }
 
-  const allowedStatuses = [
-    "PENDING",
-    "CONFIRMED",
-    "PROCESSING",
-    "SHIPPED",
-    "DELIVERED",
-    "CANCELLED",
-  ];
+    const allowedStatuses = [
+        "PENDING",
+        "CONFIRMED",
+        "PROCESSING",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED"
+    ];
 
-  if (!allowedStatuses.includes(status)) {
-    throw new Error("Invalid order status");
-  }
+    if (!allowedStatuses.includes(status)) {
+        const error = new Error("Invalid order status");
+        error.statusCode = 400;
+        throw error;
+    }
 
-  order.status = status;
-
-  return order;
+    return await orderRepository.updateOrderStatus(id, status);
 };
 
 module.exports = {
-  createOrder,
-  getAllOrders,
-  getOrderById,
-  updateOrderStatus,
+    createOrder,
+    getAllOrders,
+    getOrderById,
+    updateOrderStatus
 };
